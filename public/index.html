@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>ShibuyaTres — 渋谷三分天下</title>
+<meta name="description" content="渋谷の街を100のエリアに分け、3つの勢力のチャンピオンがリアルタイムで動き回って縄張りを奪い合うアクションストラテジー。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2306070d'/%3E%3Cpath d='M16 5l11 22H5z' fill='%23ff6a2b'/%3E%3Cpath d='M16 11l7 14H9z' fill='%232fd4e6'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-glyph" aria-hidden="true"></span>
+      <span class="brand-text">Shibuya<span class="brand-sub">Tres</span><small class="app-version"></small></span>
+    </div>
+    <div class="round-chip time-chip" aria-live="polite">
+      <span class="round-label">TIME</span>
+      <b id="timeNow">3:00</b>
+    </div>
+    <div class="score-strip" id="scoreStrip" aria-label="スコア"></div>
+    <div class="top-actions">
+      <button class="icon-btn" id="helpBtn" type="button" aria-label="遊び方">?</button>
+      <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true" aria-label="サウンドのオン・オフ">♪</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="map-shell">
+      <div class="map-scroll">
+        <div class="map-frame">
+          <svg id="map" viewBox="0 0 1600 960" preserveAspectRatio="xMidYMid meet" role="img" aria-label="渋谷エリア図（模式図）。100のエリアを丸で示し、線が隣接関係を表す。">
+            <g id="base"></g>
+          <g id="edges"></g>
+            <g id="landmarks"></g>
+            <g id="nodes"></g>
+            <g id="fx"></g>
+            <g id="units"></g>
+            <circle id="moveMark" class="move-mark" r="9" opacity="0"></circle>
+          </svg>
+        </div>
+      </div>
+      <button class="cam-btn" id="camBtn" type="button" aria-label="視点の切り替え">全体</button>
+      <div class="zoom-btns">
+        <button class="cam-btn" id="zoomIn" type="button" aria-label="拡大">＋</button>
+        <button class="cam-btn" id="zoomOut" type="button" aria-label="縮小">－</button>
+      </div>
+      <div class="map-caption">光る線＝移動ルート ・ 丸の枠色＝支配勢力 ・ 小=なわばり1 ／ 中=拠点2 ／ 大=本拠地3 ・ 無人エリアは進入した勢力の所有</div>
+    </div>
+
+    <aside class="side" aria-label="ステータス">
+      <section class="card self-card" id="selfCard" aria-live="polite"></section>
+
+      <section class="card foe-card">
+        <h3>敵勢力</h3>
+        <div class="foe-list" id="foeList"></div>
+      </section>
+
+      <section class="card turf-card">
+        <h3>勢力の支配数</h3>
+        <div class="turf-list" id="turfList" aria-live="polite"></div>
+      </section>
+
+      <section class="card area-card" id="areaCard" aria-live="polite"></section>
+
+      <section class="card log-card">
+        <h3>ログ</h3>
+        <ol class="log-list" id="logList"></ol>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<!-- スタート画面 -->
+<div class="overlay start-overlay" id="startScreen">
+  <div class="start-art" aria-hidden="true"></div>
+  <div class="start-veil" aria-hidden="true"></div>
+  <div class="start-inner">
+    <p class="eyebrow">渋谷三分天下 / REALTIME TURF WAR</p>
+    <h1 class="start-title">Shibuya<span>Tres</span></h1>
+    <p class="app-version start-version"></p>
+    <p class="start-lead">
+      渋谷の街を100のエリアに切り分け、3つの勢力が30名ずつ、計90名で同時に動き回る。
+      武器も体力も速度も違う。敵を落として縄張りを奪い、3分間でいちばん稼いだ勢力の勝ち。
+    </p>
+
+    <h2 class="section-label">勢力をえらぶ</h2>
+    <div class="faction-grid" id="factionGrid"></div>
+
+    <div class="start-cta">
+      <button class="btn-primary" id="startBtn" type="button">この勢力で開始</button>
+      <button class="btn-ghost" id="rulesToggle" type="button" aria-expanded="false" aria-controls="rulesBox">ルールを見る</button>
+    </div>
+
+    <p id="netStatus" aria-live="polite"></p>
+
+    <div class="rules-box" id="rulesBox" hidden>
+      <div id="rulesContent">
+        <h3>勝利条件</h3>
+        <p>3分（180秒）のあいだ、支配しているエリアの価値の合計がスコアとして加算され続ける。時間切れでスコアがもっとも高い勢力の勝ち。敵を1体倒すと+15。</p>
+        <h3>操作</h3>
+        <ul>
+          <li><b>移動</b> マップに描かれたエリア間の経路に沿ってしか動けない。WASD／矢印キーは隣のエリアへ、PCはクリック、スマホはタップで、最寄りのエリアへ向かう。</li>
+          <li><b>攻撃</b> 自動。同じ「なわばり」「拠点」エリア内の敵だけを狙う。エリア外・本拠地・別エリア間では戦わない。</li>
+          <li><b>視点</b> 右上の「全体」でマップ全体、「追従」で自分を追う視点。</li>
+          <li><b>拡大縮小</b> マウスホイール、2本指ピンチ、＋／－ボタン（キーも可）。0キーで元に戻る。</li>
+          <li><b>視点の移動</b> ドラッグ（スマホは指1本か2本、PCはマウスのボタン）。「追従」で自分に戻る。</li>
+        </ul>
+        <h3>3つの階層</h3>
+        <ul>
+          <li><b>なわばり</b> 価値1・確保1.6秒。小さい丸。</li>
+          <li><b>拠点</b> 価値2・確保2.4秒（スクランブル交差点は価値3）。中くらいの丸。</li>
+          <li><b>本拠地</b> 価値3。各勢力のホーム。最大の丸。所有は固定で、入れるのはその勢力だけ。</li>
+        </ul>
+        <h3>確保のルール</h3>
+        <ul>
+          <li><b>無人エリア</b> 以前の所有者は問わない。他の勢力のチャンピオンが同じエリアにいなければ、入ったチームのものになる。</li>
+          <li><b>交戦中</b> 複数の勢力が同じエリアにいる間は所有者は変わらない。敵をダウンさせた瞬間、倒した場所のエリアは勝者のものになる。</li>
+          <li><b>所有者がいる場合</b> その勢力のチャンピオンが同じエリアにいるあいだは、倒すまで取れない。</li>
+          <li><b>無人になると奪われる</b> 自分のエリアでも、自分が離れて誰もいないところに敵が入れば、その敵の所有になる。</li>
+          <li><b>見えるのは味方だけ</b> 地図に表示されるのは自分の勢力の人だけ。敵の位置は、戦闘の⚔や所有地の変化から推測する。</li>
+          <li><b>引き返し</b> 移動中のクリックは、隣のエリアに着く前なら出発したエリアへ引き返す。隣のエリアを過ぎた後と、引き返している間は無効。</li>
+          <li><b>本拠地は聖域</b> 入れるのは自分の本拠地だけ。他の勢力の本拠地は通り抜けもできない。戦闘と奪取はなわばり・拠点でだけ起きる。</li>
+        </ul>
+        <h3>戦闘とステータス</h3>
+        <ul>
+          <li><b>攻撃力・間合い・手数（クールダウン）</b> 武器ごとに固定。防御が高いほど1発のダメージが減る（軽減率 20/(20+防御)）。</li>
+          <li><b>地の利</b> 自分の所有する「なわばり」「拠点」で戦うと、与えるダメージが20%増える。誰のものでもない場所や敵の所有地では増えない。</li>
+          <li><b>体力</b> 0になるとダウン。5秒後に本拠地で復活する。自分の本拠地を支配していると復活が1.5秒早い。</li>
+          <li><b>回復</b> 支配している自分の本拠地の上で止まっていると毎秒7回復。</li>
+          <li><b>速度</b> 移動の速さ。音波を浴びると1.3秒だけ0.62倍に落ちる。</li>
+          <li><b>接敵すると行列戦</b> 同じ「なわばり」「拠点」エリアに2勢力以上がそろうと戦闘になる。戦うのは1対1で、残りは行列に並ぶ。行列は守り側（そのエリアの所有者）と挑戦側の2つで、挑戦側は勢力を問わず着いた順に並ぶ。所有者がいないときは先に着いた勢力が守り側になる。勝った人は自分の行列の最後に並び直し、負けた人はダウンする。戦闘画面は、地図の⚔（戦闘中の場所）をクリックかタップすると開く。自分がいない場所は観戦できる。行列の3番目以降の人だけが「撤退」（自陣へ）と「突進」（敵陣へ）で戦闘を離れられる。戦闘中も街と時間は進む。</li>
+        </ul>
+        <h3>勢力の特徴</h3>
+        <ul>
+          <li><b>ストリート派</b> 鉄パイプ／体力130・防御5・速度11.8。間合い54の近接高火力。本拠地は代々木公園。</li>
+          <li><b>テック派</b> 監視ドローン／体力100・防御2・速度9.3。間合い170の遠距離。離れて撃ち、詰められると脆い。本拠地は渋谷ストリーム。</li>
+          <li><b>カルチャー派</b> 音波スプレー／体力112・防御3・速度10.2。間合い96の範囲攻撃＋減速。本拠地は円山町。</li>
+        </ul>
+      </div>
+    </div>
+    <p class="footnote">実在の地名をモチーフにしたフィクションの模式図です。店舗・団体とは関係ありません。</p>
+  </div>
+</div>
+
+<!-- 戦闘画面 -->
+<div class="overlay battle-overlay" id="battleScreen" hidden>
+  <div class="battle-stage">
+    <p class="battle-eyebrow"><span id="battleArea">路上</span><span>ENCOUNTER</span></p>
+    <div class="battle-heads">
+      <div class="bh" id="battleSelfHead">
+        <span class="bh-name"></span>
+        <span class="bh-weapon"></span>
+      </div>
+      <span class="battle-vs">VS</span>
+      <div class="bh bh--right" id="battleFoeHead">
+        <span class="bh-name"></span>
+        <span class="bh-weapon"></span>
+      </div>
+    </div>
+    <div class="arena" id="arena">
+      <svg id="battleScene" viewBox="0 0 560 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="battleSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#0b1020"></stop>
+            <stop offset="0.6" stop-color="#151b2d"></stop>
+            <stop offset="1" stop-color="#080b12"></stop>
+          </linearGradient>
+          <radialGradient id="battleGlow" cx="0.5" cy="0.92" r="0.68">
+            <stop offset="0" stop-color="rgba(96,146,226,0.26)"></stop>
+            <stop offset="1" stop-color="rgba(96,146,226,0)"></stop>
+          </radialGradient>
+        </defs>
+        <rect width="560" height="300" fill="url(#battleSky)"></rect>
+        <rect width="560" height="300" fill="url(#battleGlow)"></rect>
+        <g class="scene-far">
+          <rect class="bldg bldg--far" x="6" y="158" width="46" height="94"></rect>
+          <rect class="bldg bldg--far" x="58" y="132" width="38" height="120"></rect>
+          <rect class="bldg bldg--far" x="104" y="172" width="54" height="80"></rect>
+          <rect class="bldg bldg--far" x="166" y="146" width="42" height="106"></rect>
+          <rect class="bldg bldg--far" x="218" y="184" width="46" height="68"></rect>
+          <rect class="bldg bldg--far" x="300" y="176" width="52" height="76"></rect>
+          <rect class="bldg bldg--far" x="360" y="140" width="40" height="112"></rect>
+          <rect class="bldg bldg--far" x="408" y="190" width="54" height="62"></rect>
+          <rect class="bldg bldg--far" x="470" y="152" width="36" height="100"></rect>
+          <rect class="bldg bldg--far" x="512" y="176" width="42" height="76"></rect>
+        </g>
+        <g class="scene-near">
+          <rect class="bldg" x="-6" y="196" width="70" height="56"></rect>
+          <rect class="bldg" x="76" y="204" width="52" height="48"></rect>
+          <rect class="bldg" x="142" y="212" width="58" height="40"></rect>
+          <rect class="bldg" x="230" y="218" width="44" height="34"></rect>
+          <rect class="bldg" x="300" y="214" width="50" height="38"></rect>
+          <rect class="bldg" x="372" y="206" width="56" height="46"></rect>
+          <rect class="bldg" x="442" y="200" width="48" height="52"></rect>
+          <rect class="bldg" x="500" y="208" width="66" height="44"></rect>
+        </g>
+        <g class="scene-signs">
+          <rect class="neon-plate" x="34" y="150" width="9" height="38"></rect>
+          <rect class="neon-plate neon-plate--warm" x="452" y="142" width="7" height="44"></rect>
+          <rect class="neon-plate" x="246" y="168" width="28" height="5"></rect>
+          <rect class="neon-plate neon-plate--warm" x="294" y="160" width="22" height="4"></rect>
+          <circle class="scene-moon" cx="486" cy="56" r="15"></circle>
+          <text class="scene-label" x="28" y="132">SHIBUYA</text>
+        </g>
+        <rect class="ground" x="0" y="252" width="560" height="48"></rect>
+        <line class="ground-line" x1="0" y1="252" x2="560" y2="252"></line>
+        <g id="queueLayer"></g>
+        <g id="fighterLayer">
+          <g id="fSelf" class="fighter-unit"></g>
+          <g id="fFoe" class="fighter-unit"></g>
+        </g>
+        <g id="battleFx"></g>
+        <g id="dmgLayer"></g>
+      </svg>
+      <div class="order-picker" id="battleOrderPicker" hidden>
+        <div class="op-head">
+          <strong id="battleOrderTitle">撤退先</strong>
+          <button class="op-close" id="battleOrderClose" type="button" aria-label="閉じる">×</button>
+        </div>
+        <p class="op-note" id="battleOrderNote">現在地から近い順。選ぶまで戦闘は停止。</p>
+        <div class="op-list" id="battleOrderList"></div>
+      </div>
+    </div>
+    <div class="battle-bars">
+      <div class="bb">
+        <span class="bb-num" id="bbSelfNum">0</span>
+        <div class="hp-track"><div class="hp-fill" id="bbSelfFill"></div></div>
+      </div>
+      <div class="bb bb--right">
+        <span class="bb-num" id="bbFoeNum">0</span>
+        <div class="hp-track"><div class="hp-fill" id="bbFoeFill"></div></div>
+      </div>
+    </div>
+    <div class="battle-lines" id="battleLines"></div>
+    <div class="battle-moves">
+      <button type="button" data-order="retreat"><span>撤退</span><small id="retreatSub">自陣のエリア</small></button>
+      <button type="button" data-order="advance"><span>突進</span><small id="advanceSub">敵陣のエリア</small></button>
+    </div>
+    <button class="btn-ghost battle-exit" id="battleExit" type="button">マップへ戻る</button>
+    <p class="battle-hint">戦うのは1対1。勝つと行列の最後に並び直す。撤退・突進は行列の3番目以降で使える。</p>
+    <div class="battle-result" id="battleResult" hidden>
+      <strong id="battleResultText"></strong>
+      <span id="battleResultSub"></span>
+      <button class="btn-primary" id="battleClose" type="button">マップへ戻る</button>
+    </div>
+  </div>
+</div>
+
+<!-- 結果画面 -->
+<div class="overlay result-overlay" id="resultScreen" hidden>
+  <div class="result-inner">
+    <p class="eyebrow" id="resultEyebrow">FINAL RESULT</p>
+    <h2 class="result-title" id="resultTitle"></h2>
+    <p class="result-lead" id="resultLead"></p>
+    <ul class="result-scores" id="resultScores"></ul>
+    <div class="start-cta">
+      <button class="btn-primary" id="againBtn" type="button">もう一度あそぶ</button>
+      <button class="btn-ghost" id="resultRulesBtn" type="button">ルール</button>
+    </div>
+  </div>
+</div>
+
+<!-- ヘルプ -->
+<div class="overlay help-overlay" id="helpScreen" hidden>
+  <div class="help-card">
+    <div class="help-head">
+      <h2>遊び方</h2>
+      <button class="icon-btn" id="helpClose" type="button" aria-label="閉じる">×</button>
+    </div>
+    <div class="help-body" id="helpBody"></div>
+  </div>
+</div>
+
+<script src="client.js"></script>
+<script data-pplx-inline-edit>
+(function () {
+  if (window === window.top) return;
+
+  const allowedParentOrigins = ["https://www.perplexity.ai","https://perplexity.ai","https://testing.perplexity.ai","https://staging.perplexity.ai","https://*.preview.i.perplexity.ai","http://perplexity.localhost","http://localhost:1420","http://127.0.0.1:1420","http://localhost:3000","http://127.0.0.1:3000","http://localhost:5173","http://127.0.0.1:5173"];
+  const MAX_FONT_BYTES = 500 * 1024;
+  const MAX_TOTAL_FONT_BYTES = 2 * 1024 * 1024;
+  const DEFAULT_LINE_HEIGHT = 16;
+  let scrollForwarding = false;
+  let scrollRaf = 0;
+  let trustedTopOrigin = null;
+
+  // Allow entries like "https://*.preview.i.perplexity.ai" — the wildcard
+  // matches a single DNS label (no dots), so "https://*.foo" cannot stretch
+  // across multiple labels.
+  function matchesAllowedOrigin(origin) {
+    if (!origin) return false;
+    for (const entry of allowedParentOrigins) {
+      if (!entry.includes("*")) {
+        if (entry === origin) return true;
+        continue;
+      }
+      const pattern = new RegExp(
+        "^" +
+          entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^.]+") +
+          "$",
+      );
+      if (pattern.test(origin)) return true;
+    }
+    return false;
+  }
+
+  // Trust decision: when the sender is same-origin-visible (event.origin is a
+  // real origin like https://www.perplexity.ai) we trust event.origin directly.
+  // When event.origin is "null" (opaque broker srcdoc), we fall back to the
+  // broker's stamped `parentOrigin` to identify the top window. The fallback
+  // is claim-only — we rely on the browser's native `targetOrigin` enforcement
+  // on the response path (see postToTrustedTop) to ensure replies can't be
+  // delivered to anyone but the actual top window of that claimed origin.
+  function getTrustedParentOrigin(event) {
+    const forwardedParentOrigin =
+      typeof event.data.parentOrigin === "string" ? event.data.parentOrigin : null;
+    const parentOrigin = event.origin === "null" ? forwardedParentOrigin : event.origin;
+    return matchesAllowedOrigin(parentOrigin) ? parentOrigin : null;
+  }
+
+  // All responses go to window.top with targetOrigin = the allowlisted origin.
+  // An attacker that iframes us inside their own null-origin broker can claim
+  // any parentOrigin they like, but the browser will drop the reply whenever
+  // the real top's origin doesn't match — so the screenshot never leaves.
+  function postToTrustedTop(message) {
+    if (!trustedTopOrigin) return;
+    try {
+      window.top.postMessage(message, trustedTopOrigin);
+    } catch (_error) {}
+  }
+
+  const PICK_CAPABILITIES = ["pick"];
+  const PICK_CHAIN_LENGTH = 4;
+  const PICK_MAX_TEXT_CHARS = 120;
+  const PICK_MAX_HTML_CHARS = 300;
+
+  function truncate(value, maxChars) {
+    return value.length > maxChars ? value.slice(0, maxChars - 1) + "…" : value;
+  }
+
+  function isPickableElement(element) {
+    return (
+      element instanceof Element &&
+      element !== document.documentElement &&
+      element !== document.body
+    );
+  }
+
+  function resolvePickTarget(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const element = document.elementFromPoint(x, y);
+    return isPickableElement(element) ? element.closest("svg") || element : null;
+  }
+
+  function pickLabel(element) {
+    if (element.id) return element.localName + "#" + element.id;
+    return [element.localName].concat(Array.from(element.classList).slice(0, 2)).join(".");
+  }
+
+  // Only attributes that help find the element in source. data-* values and URL
+  // query strings or fragments can carry tokens.
+  const PICK_ATTRIBUTES = new Set([
+    "id",
+    "class",
+    "name",
+    "type",
+    "role",
+    "alt",
+    "aria-label",
+    "href",
+    "src",
+  ]);
+
+  function pickAttributeValue(attribute) {
+    return attribute.name === "href" || attribute.name === "src"
+      ? attribute.value.split(/[?#]/)[0]
+      : attribute.value;
+  }
+
+  function describePickElement(element) {
+    const chain = [];
+    for (
+      let current = element;
+      isPickableElement(current) && chain.length < PICK_CHAIN_LENGTH;
+      current = current.parentElement
+    ) {
+      chain.unshift(current);
+    }
+    const attributes = Array.from(element.attributes)
+      .filter((attribute) => PICK_ATTRIBUTES.has(attribute.name))
+      .map((attribute) => ` ${attribute.name}="${pickAttributeValue(attribute).replace(/"/g, "&quot;")}"`)
+      .join("");
+    const text = (element.innerText || element.textContent || "").replace(/\s+/g, " ").trim();
+    return {
+      chain: chain.map(pickLabel),
+      html: truncate(`<${element.localName}${attributes}>`, PICK_MAX_HTML_CHARS),
+      text: text ? truncate(text, PICK_MAX_TEXT_CHARS) : undefined,
+    };
+  }
+
+  // Hover asks once per frame, and innerText on a large section forces layout,
+  // so only the rect is re-read while the pointer stays on the same element.
+  // Clicks ask for fresh details since the page may have changed the element.
+  let lastPick = null;
+
+  function describePickTarget(element, fresh) {
+    if (fresh || lastPick?.element !== element) {
+      lastPick = { element, details: describePickElement(element) };
+    }
+    const rect = element.getBoundingClientRect();
+    return {
+      rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+      ...lastPick.details,
+    };
+  }
+
+  function inlineAll(original, clone) {
+    if (original.nodeType !== 1 || clone.nodeType !== 1) return;
+
+    try {
+      const computedStyle = getComputedStyle(original);
+      // cssText on a computed style is the serialized declaration in modern
+      // Chromium/Safari — a single read beats enumerating ~400 longhand
+      // properties. Firefox returns "" here, so we fall back on empty.
+      const serialized = computedStyle.cssText;
+      if (serialized) {
+        clone.style.cssText = serialized;
+      } else {
+        const parts = new Array(computedStyle.length);
+        for (let index = 0; index < computedStyle.length; index += 1) {
+          const property = computedStyle[index];
+          parts[index] = `${property}:${computedStyle.getPropertyValue(property)};`;
+        }
+        clone.style.cssText = parts.join("");
+      }
+    } catch (_error) {}
+
+    const originalChildren = original.children;
+    const clonedChildren = clone.children;
+    for (
+      let index = 0;
+      index < originalChildren.length && index < clonedChildren.length;
+      index += 1
+    ) {
+      inlineAll(originalChildren[index], clonedChildren[index]);
+    }
+  }
+
+  function extractFontUrl(srcValue) {
+    const matches = [
+      ...srcValue.matchAll(
+        /url\(["']?([^"')]+)["']?\)(?:\s*format\(["']?([^"')]+)["']?\))?/gi,
+      ),
+    ];
+    if (matches.length === 0) return null;
+    const woff2 = matches.find((m) => m[2] && m[2].toLowerCase().includes("woff2"));
+    if (woff2) return woff2[1];
+    const woff = matches.find((m) => m[2] && m[2].toLowerCase().includes("woff"));
+    if (woff) return woff[1];
+    return matches[0][1];
+  }
+
+  // Cache resolved font URL -> data URI across captures. Fonts on a page
+  // essentially never change, and a batch run emits multiple captures back to
+  // back — without this we'd refetch + re-base64 every time.
+  const fontDataUriCache = new Map();
+  const SRC_DECLARATION_RE = /src\s*:\s*[^;}]+/i;
+
+  async function fetchAsDataUri(url) {
+    if (fontDataUriCache.has(url)) return fontDataUriCache.get(url);
+    let dataUri = null;
+    try {
+      const response = await fetch(url, { mode: "cors", credentials: "omit" });
+      if (response.ok) {
+        const blob = await response.blob();
+        if (blob.size <= MAX_FONT_BYTES) {
+          dataUri = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () =>
+              resolve(typeof reader.result === "string" ? reader.result : null);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+          });
+        }
+      }
+    } catch (_error) {
+      dataUri = null;
+    }
+    fontDataUriCache.set(url, dataUri);
+    return dataUri;
+  }
+
+  function collectFontFaceRuleTexts() {
+    const rules = [];
+    for (const sheet of document.styleSheets) {
+      let cssRules;
+      try {
+        cssRules = sheet.cssRules;
+      } catch (_error) {
+        continue;
+      }
+      if (!cssRules) continue;
+      for (const rule of cssRules) {
+        const cssText = rule.cssText || "";
+        if (cssText.startsWith("@font-face")) rules.push(cssText);
+      }
+    }
+    return rules;
+  }
+
+  async function buildInlinedFontCss() {
+    const ruleTexts = collectFontFaceRuleTexts();
+    if (ruleTexts.length === 0) return null;
+
+    const resolved = ruleTexts.map((cssText) => {
+      if (!SRC_DECLARATION_RE.test(cssText)) return null;
+      const srcMatch = cssText.match(/src\s*:\s*([^;}]+)[;}]/i);
+      if (!srcMatch) return null;
+      const url = extractFontUrl(srcMatch[1]);
+      if (!url) return null;
+      try {
+        return { cssText, url: new URL(url, document.baseURI).href };
+      } catch (_error) {
+        return null;
+      }
+    });
+
+    const dataUris = await Promise.all(
+      resolved.map((entry) => (entry ? fetchAsDataUri(entry.url) : Promise.resolve(null))),
+    );
+
+    const inlined = [];
+    let totalBytes = 0;
+    for (let index = 0; index < resolved.length; index += 1) {
+      const entry = resolved[index];
+      const dataUri = dataUris[index];
+      if (!entry || !dataUri) continue;
+      const approxBytes = dataUri.length * 0.75;
+      if (totalBytes + approxBytes > MAX_TOTAL_FONT_BYTES) break;
+      totalBytes += approxBytes;
+      inlined.push(entry.cssText.replace(SRC_DECLARATION_RE, `src: url("${dataUri}")`));
+    }
+    return inlined.length > 0 ? inlined.join("\n") : null;
+  }
+
+  function stripExternal(clone) {
+    const images = clone.querySelectorAll("img");
+    for (let index = 0; index < images.length; index += 1) {
+      const src = images[index].getAttribute("src");
+      if (src && !src.startsWith("data:")) images[index].removeAttribute("src");
+    }
+
+    const elements = clone.querySelectorAll("*");
+    for (let index = 0; index < elements.length; index += 1) {
+      const style = elements[index].style.cssText;
+      if (style && style.includes("url(")) {
+        elements[index].style.cssText = style.replace(
+          /url\(["']?(?!data:)[^)"']*["']?\)/gi,
+          "none",
+        );
+      }
+    }
+  }
+
+  function emitScroll() {
+    scrollRaf = 0;
+    if (!scrollForwarding) return;
+    postToTrustedTop({
+      type: "INLINE_EDIT_SCROLL",
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+      capabilities: PICK_CAPABILITIES,
+    });
+  }
+
+  window.addEventListener(
+    "scroll",
+    function () {
+      if (!scrollForwarding || scrollRaf) return;
+      scrollRaf = requestAnimationFrame(emitScroll);
+    },
+    { passive: true, capture: true },
+  );
+
+  async function handleCaptureRequest(event) {
+    const requestId = event.data.requestId;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+
+    function postResult(dataUrl) {
+      postToTrustedTop({
+        type: "INLINE_EDIT_SCREENSHOT_RESULT",
+        requestId,
+        dataUrl,
+        scrollX,
+        scrollY,
+      });
+    }
+
+    try {
+      // Wait for any pending web fonts to resolve so both inline metrics and
+      // the @font-face inlining below see the same loaded faces.
+      if (document.fonts && document.fonts.ready) {
+        try {
+          await document.fonts.ready;
+        } catch (_error) {}
+      }
+
+      const clone = document.documentElement.cloneNode(true);
+      inlineAll(document.documentElement, clone);
+
+      const removedNodes = clone.querySelectorAll("script,link[rel=\"stylesheet\"],style");
+      for (let index = 0; index < removedNodes.length; index += 1) {
+        removedNodes[index].remove();
+      }
+
+      stripExternal(clone);
+
+      // Re-embed web fonts as data-URI @font-face rules so the SVG rasterizer
+      // can resolve them — external font URLs aren't fetched during
+      // foreignObject rendering, which would otherwise force a fallback face
+      // and change text metrics.
+      const inlinedFontCss = await buildInlinedFontCss();
+      if (inlinedFontCss) {
+        const styleEl = document.createElement("style");
+        styleEl.textContent = inlinedFontCss;
+        const head = clone.querySelector("head");
+        if (head) head.appendChild(styleEl);
+        else clone.insertBefore(styleEl, clone.firstChild);
+      }
+
+      const html = new XMLSerializer().serializeToString(clone);
+      const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+        '<foreignObject width="100%" height="100%">' +
+        `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px;overflow:hidden">` +
+        `<div style="position:relative;left:-${scrollX}px;top:-${scrollY}px">` +
+        html +
+        "</div></div></foreignObject></svg>";
+      const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const image = new Image();
+      image.onload = function () {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d").drawImage(image, 0, 0);
+        postResult(canvas.toDataURL("image/png"));
+      };
+      image.onerror = function () {
+        postResult(null);
+      };
+      image.src = svgUrl;
+    } catch (_error) {
+      postResult(null);
+    }
+  }
+
+  window.addEventListener("message", function (event) {
+    if (!event.data) return;
+    // Only accept messages from the direct parent frame. Blocks sibling /
+    // unrelated-window postMessage senders that could otherwise reach us.
+    if (event.source !== window.parent) return;
+
+    const trustedParentOrigin = getTrustedParentOrigin(event);
+    if (!trustedParentOrigin) return;
+    trustedTopOrigin = trustedParentOrigin;
+
+    if (event.data.type === "INLINE_EDIT_PICK") {
+      const element = resolvePickTarget(event.data.x, event.data.y);
+      postToTrustedTop({
+        type: "INLINE_EDIT_PICK_RESULT",
+        seq: event.data.seq,
+        target: element ? describePickTarget(element, event.data.fresh === true) : null,
+      });
+      return;
+    }
+
+    if (event.data.type === "INLINE_EDIT_SCROLL_START") {
+      scrollForwarding = true;
+      emitScroll();
+      return;
+    }
+
+    if (event.data.type === "INLINE_EDIT_SCROLL_STOP") {
+      scrollForwarding = false;
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+      return;
+    }
+
+    if (event.data.type === "INLINE_EDIT_SCROLL_BY") {
+      const { deltaX, deltaY, deltaMode } = event.data;
+      if (!scrollForwarding || !Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
+      if (deltaMode !== 0 && deltaMode !== 1 && deltaMode !== 2) return;
+      const lineHeight =
+        parseFloat(getComputedStyle(document.documentElement).lineHeight) || DEFAULT_LINE_HEIGHT;
+      const scaleX = deltaMode === 1 ? lineHeight : deltaMode === 2 ? window.innerWidth : 1;
+      const scaleY = deltaMode === 1 ? lineHeight : deltaMode === 2 ? window.innerHeight : 1;
+      // The selection overlay receives the wheel event instead of this iframe.
+      // Instant scrolling preserves trackpad deltas even on smooth-scroll sites.
+      window.scrollBy({ left: deltaX * scaleX, top: deltaY * scaleY, behavior: "instant" });
+      emitScroll();
+      return;
+    }
+
+    if (event.data.type !== "INLINE_EDIT_CAPTURE_REQUEST") return;
+
+    handleCaptureRequest(event);
+  });
+})();
+
+
+</script></body>
+</html>
